@@ -36,14 +36,16 @@ uv run tap-github --config config.json --discover > catalog.json
 uv run ruff check tap_github/        # lint  (uv run ruff format — format)
 uv run mypy tap_github               # type check
 pre-commit run --all-files           # ruff lint + ruff-format + file hygiene
-uv run tox                           # mypy + tests across py3.12–3.13 (tox config is in pyproject.toml)
+uvx --with tox-uv --with tox-gh tox  # type (mypy + ty) + tests across py3.12–3.13 (tox config is in pyproject.toml)
 ```
+
+tox is not a project dependency, so `uv run tox` does not work; run it with `uvx` as above. Its envs install from `uv.lock` through tox-uv's `uv-venv-lock-runner` (`uv sync --locked` plus the `dependency_groups`), so a checker (ty, mypy) changes version only when `uv.lock` does, and a stale lock fails the run. ruff is pinned in the `lint` dependency group so `uv run ruff` works; keep that pin in step with the `ruff-pre-commit` rev in `.pre-commit-config.yaml`.
 
 Tests require GitHub auth tokens via env vars (any `GITHUB_TOKEN*`) or `.secrets/`. Without a token, the API rate limit is very low and tests will fail on 403s. `requests-cache` (dev dep) caches API responses to speed up repeated test runs. Tests marked `noconfig` run without config.
 
 ### The live suite is a local gate, not a CI one (xflow)
 
-CI runs only `type` (mypy + ty) and the `noconfig` discovery test. A cold-cache run of the **full** suite costs ~1600 GitHub API requests, but `secrets.GITHUB_TOKEN` is capped at 1,000/hour per repository, so CI cannot finish it — it exhausts the quota and then sleeps in the workflow's retry step. Run it locally before tagging a release:
+CI runs only `type` (mypy + ty, at the versions locked in `uv.lock`) and the `noconfig` discovery test. A cold-cache run of the **full** suite costs ~1600 GitHub API requests, but `secrets.GITHUB_TOKEN` is capped at 1,000/hour per repository, so CI cannot finish it — it exhausts the quota and then sleeps in the workflow's retry step. Run it locally before tagging a release:
 
 ```bash
 GITHUB_TOKEN=<a PAT with 5,000/hr>  uv run pytest       # ~1600 requests, ~70 min
