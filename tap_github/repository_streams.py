@@ -25,7 +25,7 @@ from tap_github.schema_objects import (
 from tap_github.scraping import scrape_dependents, scrape_metrics
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
     from datetime import datetime
 
     import requests
@@ -352,10 +352,10 @@ class ReadmeStream(GitHubRestStream):
     name = "readme"
     path = "/repos/{org}/{repo}/readme"
     records_jsonpath = "$"  # The endpoint returns a single object
-    primary_keys: ClassVar[list[str]] = ["repo", "org"]
+    primary_keys: Sequence[str] = ("repo", "org")
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     tolerated_http_errors: ClassVar[list[int]] = [404]
 
     schema = th.PropertiesList(
@@ -395,10 +395,10 @@ class ReadmeHtmlStream(GitHubRestStream):
 
     name = "readme_html"
     path = "/repos/{org}/{repo}/readme"
-    primary_keys: ClassVar[list[str]] = ["repo", "org"]
+    primary_keys: Sequence[str] = ("repo", "org")
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     tolerated_http_errors: ClassVar[list[int]] = [404]
 
     @property
@@ -434,10 +434,10 @@ class CommunityProfileStream(GitHubRestStream):
     name = "community_profile"
     path = "/repos/{org}/{repo}/community/profile"
     records_jsonpath = "$"  # The endpoint returns a single object
-    primary_keys: ClassVar[list[str]] = ["repo", "org"]
+    primary_keys: Sequence[str] = ("repo", "org")
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     tolerated_http_errors: ClassVar[list[int]] = [404]
 
     schema = th.PropertiesList(
@@ -523,10 +523,10 @@ class EventsStream(GitHubRestStream):
 
     name = "events"
     path = "/repos/{org}/{repo}/events"
-    primary_keys: ClassVar[list[str]] = ["id"]
+    primary_keys: Sequence[str] = ("id",)
     replication_key = "created_at"
     parent_stream_type = RepositoryStream
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     ignore_parent_replication_key = True
     # GitHub is missing the "since" parameter on this endpoint.
     use_fake_since_parameter = True
@@ -686,10 +686,10 @@ class EventsStream(GitHubRestStream):
 class MilestonesStream(GitHubRestStream):
     name = "milestones"
     path = "/repos/{org}/{repo}/milestones"
-    primary_keys: ClassVar[list[str]] = ["id"]
+    primary_keys: Sequence[str] = ("id",)
     replication_key = "updated_at"
     parent_stream_type = RepositoryStream
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     ignore_parent_replication_key = True
 
     def get_url_params(
@@ -736,9 +736,9 @@ class ReleasesStream(GitHubRestStream):
     name = "releases"
     path = "/repos/{org}/{repo}/releases"
     ignore_parent_replication_key = True
-    primary_keys: ClassVar[list[str]] = ["id"]
+    primary_keys: Sequence[str] = ("id",)
     parent_stream_type = RepositoryStream
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     replication_key = "created_at"
 
     MAX_RESULTS_LIMIT = 10000
@@ -792,10 +792,10 @@ class ReleasesStream(GitHubRestStream):
 class LanguagesStream(GitHubRestStream):
     name = "languages"
     path = "/repos/{org}/{repo}/languages"
-    primary_keys: ClassVar[list[str]] = ["repo", "org", "language_name"]
+    primary_keys: Sequence[str] = ("repo", "org", "language_name")
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = False
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
 
     def parse_response(self, response: requests.Response) -> Iterable[dict]:
         """Parse the language response and reformat to return as an iterator of [{language_name: Python, bytes: 23}]."""  # noqa: E501
@@ -821,10 +821,10 @@ class LanguagesStream(GitHubRestStream):
 class CollaboratorsStream(GitHubRestStream):
     name = "collaborators"
     path = "/repos/{org}/{repo}/collaborators"
-    primary_keys: ClassVar[list[str]] = ["id", "repo", "org"]
+    primary_keys: Sequence[str] = ("id", "repo", "org")
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     tolerated_http_errors: ClassVar[list[int]] = [404, 403]
 
     schema = th.PropertiesList(
@@ -861,10 +861,10 @@ class AssigneesStream(GitHubRestStream):
 
     name = "assignees"
     path = "/repos/{org}/{repo}/assignees"
-    primary_keys: ClassVar[list[str]] = ["id"]
+    primary_keys: Sequence[str] = ("id",)
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
 
     schema = th.PropertiesList(
         # Parent keys
@@ -889,14 +889,14 @@ class IssuesStream(GitHubRestStream):
 
     name = "issues"
     path = "/repos/{org}/{repo}/issues"
-    primary_keys: ClassVar[list[str]] = ["id"]
+    primary_keys: Sequence[str] = ("id",)
     # Annotated so subclasses can widen these back: an unannotated assignment
     # here would pin the attribute types to `str` / `type[RepositoryStream]`,
     # which the issue sub-streams below legitimately override.
     replication_key: str | None = "updated_at"
     parent_stream_type: type[GitHubRestStream] | None = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     use_cursor_pagination = True
 
     def get_url_params(
@@ -1110,7 +1110,7 @@ class SubIssuesStream(IssuesStream):
     ignore_parent_replication_key = True
     replication_key = None
     use_cursor_pagination = False
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
 
     schema = _issue_schema_with(parent_issue_number={"type": ["integer", "null"]})
 
@@ -1143,8 +1143,8 @@ class _IssueDependenciesStream(IssuesStream):
     ignore_parent_replication_key = True
     replication_key = None
     use_cursor_pagination = False
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
-    primary_keys: ClassVar[list[str]] = ["repo_id", "source_issue_number", "id"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
+    primary_keys: Sequence[str] = ("repo_id", "source_issue_number", "id")
 
     schema = _issue_schema_with(source_issue_number={"type": ["integer", "null"]})
 
@@ -1188,14 +1188,14 @@ class IssueFieldValuesStream(GitHubRestStream):
 
     name = "issue_field_values"
     path = "/repos/{org}/{repo}/issues/{issue_number}/issue-field-values"
-    primary_keys: ClassVar[list[str]] = [
+    primary_keys: Sequence[str] = (
         "repo_id",
         "issue_number",
         "issue_field_id",
-    ]
+    )
     parent_stream_type = IssuesStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
 
     def post_process(self, row: dict, context: Context | None = None) -> dict:
         row = super().post_process(row, context)
@@ -1248,10 +1248,10 @@ class IssueCommentsStream(GitHubRestStream):
 
     name = "issue_comments"
     path = "/repos/{org}/{repo}/issues/comments"
-    primary_keys: ClassVar[list[str]] = ["id"]
+    primary_keys: Sequence[str] = ("id",)
     replication_key = "updated_at"
     parent_stream_type = RepositoryStream
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     ignore_parent_replication_key = True
     # FIXME: this allows the tap to continue on server-side timeouts but means
     # we have gaps in our data
@@ -1325,10 +1325,10 @@ class IssueEventsStream(GitHubRestStream):
 
     name = "issue_events"
     path = "/repos/{org}/{repo}/issues/events"
-    primary_keys: ClassVar[list[str]] = ["id"]
+    primary_keys: Sequence[str] = ("id",)
     replication_key = "created_at"
     parent_stream_type = RepositoryStream
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     ignore_parent_replication_key = True
     # GitHub is missing the "since" parameter on this endpoint.
     use_fake_since_parameter = True
@@ -1387,10 +1387,10 @@ class CommitsStream(GitHubRestStream):
 
     name = "commits"
     path = "/repos/{org}/{repo}/commits"
-    primary_keys: ClassVar[list[str]] = ["node_id"]
+    primary_keys: Sequence[str] = ("node_id",)
     replication_key = "commit_timestamp"
     parent_stream_type = RepositoryStream
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     ignore_parent_replication_key = True
 
     def post_process(self, row: dict, context: Context | None = None) -> dict:
@@ -1467,10 +1467,10 @@ class CommitsStream(GitHubRestStream):
 class CommitCommentsStream(GitHubRestStream):
     name = "commit_comments"
     path = "/repos/{org}/{repo}/comments"
-    primary_keys: ClassVar[list[str]] = ["id"]
+    primary_keys: Sequence[str] = ("id",)
     replication_key = "updated_at"
     parent_stream_type = RepositoryStream
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     ignore_parent_replication_key = True
 
     schema = th.PropertiesList(
@@ -1498,10 +1498,10 @@ class CommitCommentsStream(GitHubRestStream):
 class CommitDiffsStream(GitHubDiffStream):
     name = "commit_diffs"
     path = "/repos/{org}/{repo}/commits/{commit_id}"
-    primary_keys: ClassVar[list[str]] = ["commit_id"]
+    primary_keys: Sequence[str] = ("commit_id",)
     parent_stream_type = CommitsStream
     ignore_parent_replication_key = False
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
 
     def post_process(self, row: dict, context: Context | None = None) -> dict:
         row = super().post_process(row, context)
@@ -1531,10 +1531,10 @@ class LabelsStream(GitHubRestStream):
 
     name = "labels"
     path = "/repos/{org}/{repo}/labels"
-    primary_keys: ClassVar[list[str]] = ["id"]
+    primary_keys: Sequence[str] = ("id",)
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
 
     schema = th.PropertiesList(
         # Parent Keys
@@ -1557,11 +1557,11 @@ class PullRequestsStream(GitHubRestStream):
 
     name = "pull_requests"
     path = "/repos/{org}/{repo}/pulls"
-    primary_keys: ClassVar[list[str]] = ["id"]
+    primary_keys: Sequence[str] = ("id",)
     replication_key = "updated_at"
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     # GitHub is missing the "since" parameter on this endpoint.
     use_fake_since_parameter = True
 
@@ -1741,9 +1741,9 @@ class PullRequestCommitsStream(GitHubRestStream):
     name = "pull_request_commits"
     path = "/repos/{org}/{repo}/pulls/{pull_number}/commits"
     ignore_parent_replication_key = False
-    primary_keys: ClassVar[list[str]] = ["node_id"]
+    primary_keys: Sequence[str] = ("node_id",)
     parent_stream_type = PullRequestsStream
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
 
     def get_child_context(self, record: dict, context: Context | None) -> dict:
         return {
@@ -1838,9 +1838,9 @@ class PullRequestFilesStream(GitHubRestStream):
     name = "pull_request_files"
     path = "/repos/{org}/{repo}/pulls/{pull_number}/files"
     ignore_parent_replication_key = False
-    primary_keys: ClassVar[list[str]] = ["pull_number", "filename", "sha"]
+    primary_keys: Sequence[str] = ("pull_number", "filename", "sha")
     parent_stream_type = PullRequestsStream
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
 
     schema = th.PropertiesList(
         # Parent Keys
@@ -1892,10 +1892,10 @@ class PullRequestFilesStream(GitHubRestStream):
 class PullRequestDiffsStream(GitHubDiffStream):
     name = "pull_request_diffs"
     path = "/repos/{org}/{repo}/pulls/{pull_number}"
-    primary_keys: ClassVar[list[str]] = ["pull_id"]
+    primary_keys: Sequence[str] = ("pull_id",)
     parent_stream_type = PullRequestsStream
     ignore_parent_replication_key = False
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
 
     def post_process(self, row: dict, context: Context | None = None) -> dict:
         row = super().post_process(row, context)
@@ -1925,10 +1925,10 @@ class PullRequestDiffsStream(GitHubDiffStream):
 class PullRequestCommitDiffsStream(GitHubDiffStream):
     name = "pull_request_commit_diffs"
     path = "/repos/{org}/{repo}/commits/{commit_id}"
-    primary_keys: ClassVar[list[str]] = ["commit_id"]
+    primary_keys: Sequence[str] = ("commit_id",)
     parent_stream_type = PullRequestCommitsStream
     ignore_parent_replication_key = False
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
 
     def post_process(self, row: dict, context: Context | None = None) -> dict:
         row = super().post_process(row, context)
@@ -1958,10 +1958,10 @@ class PullRequestCommitDiffsStream(GitHubDiffStream):
 class ReviewsStream(GitHubRestStream):
     name = "reviews"
     path = "/repos/{org}/{repo}/pulls/{pull_number}/reviews"
-    primary_keys: ClassVar[list[str]] = ["id"]
+    primary_keys: Sequence[str] = ("id",)
     parent_stream_type = PullRequestsStream
     ignore_parent_replication_key = False
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
 
     schema = th.PropertiesList(
         # Parent keys
@@ -2007,11 +2007,11 @@ class ReviewsStream(GitHubRestStream):
 class ReviewCommentsStream(GitHubRestStream):
     name = "review_comments"
     path = "/repos/{org}/{repo}/pulls/comments"
-    primary_keys: ClassVar[list[str]] = ["id"]
+    primary_keys: Sequence[str] = ("id",)
     replication_key = "updated_at"
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
 
     schema = th.PropertiesList(
         # Parent keys
@@ -2079,11 +2079,11 @@ class ReviewCommentsStream(GitHubRestStream):
 class ReviewCommentReactionsStream(GitHubRestStream):
     name = "review_comment_reactions"
     path = "/repos/{org}/{repo}/pulls/comments/{comment_id}/reactions"
-    primary_keys: ClassVar[list[str]] = ["id"]
+    primary_keys: Sequence[str] = ("id",)
     replication_key = "created_at"
     parent_stream_type = ReviewCommentsStream
     ignore_parent_replication_key = False
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
 
     def post_process(self, row: dict, context: Context | None = None) -> dict:
         row = super().post_process(row, context)
@@ -2115,10 +2115,10 @@ class ContributorsStream(GitHubRestStream):
 
     name = "contributors"
     path = "/repos/{org}/{repo}/contributors"
-    primary_keys: ClassVar[list[str]] = ["node_id", "repo", "org"]
+    primary_keys: Sequence[str] = ("node_id", "repo", "org")
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     tolerated_http_errors: ClassVar[list[int]] = [204, 404]
 
     schema = th.PropertiesList(
@@ -2167,10 +2167,10 @@ class AnonymousContributorsStream(GitHubRestStream):
 
     name = "anonymous_contributors"
     path = "/repos/{org}/{repo}/contributors"
-    primary_keys: ClassVar[list[str]] = ["email", "repo", "org"]
+    primary_keys: Sequence[str] = ("email", "repo", "org")
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     tolerated_http_errors: ClassVar[list[int]] = [204]
 
     def get_url_params(
@@ -2208,9 +2208,9 @@ class StargazersStream(GitHubRestStream):
 
     name = "stargazers_rest"
     path = "/repos/{org}/{repo}/stargazers"
-    primary_keys: ClassVar[list[str]] = ["user_id", "repo", "org"]
+    primary_keys: Sequence[str] = ("user_id", "repo", "org")
     parent_stream_type = RepositoryStream
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     replication_key = "starred_at"
     # GitHub is missing the "since" parameter on this endpoint.
     use_fake_since_parameter = True
@@ -2293,10 +2293,10 @@ class StargazersGraphqlStream(GitHubGraphqlStream):
 
     name = "stargazers"
     query_jsonpath = "$.data.repository.stargazers.edges.[*]"
-    primary_keys: ClassVar[list[str]] = ["user_id", "repo_id"]
+    primary_keys: Sequence[str] = ("user_id", "repo_id")
     replication_key = "starred_at"
     parent_stream_type = RepositoryStream
-    state_partitioning_keys: ClassVar[list[str]] = ["repo_id"]
+    state_partitioning_keys: Sequence[str] | None = ("repo_id",)
     # The parent repository object changes if the number of stargazers changes.
     ignore_parent_replication_key = False
 
@@ -2407,9 +2407,9 @@ class DiscussionCategoriesStream(GitHubGraphqlStream):
 
     name = "discussion_categories"
     query_jsonpath = "$.data.repository.discussionCategories.nodes.[*]"
-    primary_keys: ClassVar[list[str]] = [
-        "node_id"
-    ]  # Renamed id to node_id to keep tap consistent with REST streams. databaseId is not available for this object. # noqa: E501
+    primary_keys: Sequence[str] = (
+        "node_id",
+    )  # Renamed id to node_id to keep tap consistent with REST streams. databaseId is not available for this object. # noqa: E501
     replication_method = "full_table"
     parent_stream_type = RepositoryStream  # Github allows a maximum of 25 categories per repository. # noqa: E501
     ignore_parent_replication_key = True  # Repository's updated_at does not change when a discussion category is added/modified  # noqa: E501
@@ -2508,12 +2508,12 @@ class DiscussionsStream(GitHubGraphqlStream):
 
     name = "discussions"
     query_jsonpath = "$.data.repository.discussions.nodes.[*]"
-    primary_keys: ClassVar[list[str]] = [
-        "id"
-    ]  # databaseId renamed to id to keep tap consistent with REST streams.
+    primary_keys: Sequence[str] = (
+        "id",
+    )  # databaseId renamed to id to keep tap consistent with REST streams.
     replication_key = "updated_at"
     parent_stream_type = RepositoryStream
-    state_partitioning_keys: ClassVar[list[str]] = ["repo_id"]
+    state_partitioning_keys: Sequence[str] | None = ("repo_id",)
     ignore_parent_replication_key = True  # Repository's updated_at does not change when a new discussion is added  # noqa: E501
     is_sorted = False  # Singer recognizes as unsorted.
 
@@ -2828,12 +2828,12 @@ class DiscussionCommentsStream(GitHubGraphqlStream):
 
     name = "discussion_comments"
     query_jsonpath = "$.data.repository.discussion.comments.nodes.[*]"
-    primary_keys: ClassVar[list[str]] = [
-        "id"
-    ]  # databaseId renamed to id to keep tap consistent with REST streams.
+    primary_keys: Sequence[str] = (
+        "id",
+    )  # databaseId renamed to id to keep tap consistent with REST streams.
     replication_key = "created_at"  # API's default record ordering field.
     parent_stream_type = DiscussionsStream
-    state_partitioning_keys: ClassVar[list[str]] = ["discussion_id"]
+    state_partitioning_keys: Sequence[str] | None = ("discussion_id",)
     is_sorted = False  # Set as False to avoid data loss.
     # If treated as sorted, Singer will bookmark state as page-1's first record and skip older pages on incremental runs (data loss).  # noqa: E501
 
@@ -3075,12 +3075,12 @@ class DiscussionCommentRepliesStream(GitHubGraphqlStream):
 
     name = "discussion_comment_replies"
     query_jsonpath = "$.data.repository.discussion.comments.nodes.[*]"
-    primary_keys: ClassVar[list[str]] = [
-        "id"
-    ]  # databaseId renamed to id to keep tap consistent with REST streams.
+    primary_keys: Sequence[str] = (
+        "id",
+    )  # databaseId renamed to id to keep tap consistent with REST streams.
     replication_key = "created_at"  # API's default record ordering field.
     parent_stream_type = DiscussionsStream  # Only Discussion's timestamp is affected by replies. # noqa: E501
-    state_partitioning_keys: ClassVar[list[str]] = ["discussion_id"]
+    state_partitioning_keys: Sequence[str] | None = ("discussion_id",)
     is_sorted = False  # Set as False to avoid data loss.
     # If treated as sorted, Singer will bookmark state as page-1's first record and skip older pages on incremental runs (data loss).  # noqa: E501
 
@@ -3337,10 +3337,10 @@ class StatsContributorsStream(GitHubRestStream):
 
     name = "stats_contributors"
     path = "/repos/{org}/{repo}/stats/contributors"
-    primary_keys: ClassVar[list[str]] = ["user_id", "week_start", "repo", "org"]
+    primary_keys: Sequence[str] = ("user_id", "week_start", "repo", "org")
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     # Note - these queries are expensive and the API might return an HTTP 202 if the response  # noqa: E501
     # has not been cached recently. https://docs.github.com/en/rest/reference/metrics#a-word-about-caching
     tolerated_http_errors: ClassVar[list[int]] = [202, 204]
@@ -3397,11 +3397,11 @@ class WorkflowsStream(GitHubRestStream):
 
     name = "workflows"
     path = "/repos/{org}/{repo}/actions/workflows"
-    primary_keys: ClassVar[list[str]] = ["id"]
+    primary_keys: Sequence[str] = ("id",)
     replication_key = None
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     records_jsonpath = "$.workflows[*]"
 
     schema = th.PropertiesList(
@@ -3432,11 +3432,11 @@ class WorkflowRunsStream(GitHubRestStream):
 
     name = "workflow_runs"
     path = "/repos/{org}/{repo}/actions/runs"
-    primary_keys: ClassVar[list[str]] = ["id"]
+    primary_keys: Sequence[str] = ("id",)
     replication_key = "created_at"
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     records_jsonpath = "$.workflow_runs[*]"
 
     schema = th.PropertiesList(
@@ -3518,10 +3518,10 @@ class WorkflowRunJobsStream(GitHubRestStream):
 
     name = "workflow_run_jobs"
     path = "/repos/{org}/{repo}/actions/runs/{run_id}/jobs"
-    primary_keys: ClassVar[list[str]] = ["id"]
+    primary_keys: Sequence[str] = ("id",)
     parent_stream_type = WorkflowRunsStream
     ignore_parent_replication_key = False
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org", "run_id"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org", "run_id")
     records_jsonpath = "$.jobs[*]"
 
     schema = th.PropertiesList(
@@ -3593,10 +3593,10 @@ class ExtraMetricsStream(GitHubRestStream):
 
     name = "extra_metrics"
     path = "/{org}/{repo}/"
-    primary_keys: ClassVar[list[str]] = ["repo_id"]
+    primary_keys: Sequence[str] = ("repo_id",)
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo_id"]
+    state_partitioning_keys: Sequence[str] | None = ("repo_id",)
 
     @property
     def url_base(self) -> str:
@@ -3645,10 +3645,10 @@ class DependentsStream(GitHubRestStream):
 
     name = "dependents"
     path = "/{org}/{repo}/network/dependents"
-    primary_keys: ClassVar[list[str]] = ["repo_id", "dependent_name_with_owner"]
+    primary_keys: Sequence[str] = ("repo_id", "dependent_name_with_owner")
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo_id"]
+    state_partitioning_keys: Sequence[str] | None = ("repo_id",)
 
     @property
     def url_base(self) -> str:
@@ -3705,14 +3705,14 @@ class DependenciesStream(GitHubGraphqlStream):
     # of a given repo. We use package_name instead of dependency_repo_id because
     # the latter changes as github's resolution improves, which would lead to invalid
     # duplicate values
-    primary_keys: ClassVar[list[str]] = [
+    primary_keys: Sequence[str] = (
         "repo_id",
         "package_name",
         "package_manager",
         "requirements",
-    ]
+    )
     parent_stream_type = RepositoryStream
-    state_partitioning_keys: ClassVar[list[str]] = ["repo_id"]
+    state_partitioning_keys: Sequence[str] | None = ("repo_id",)
     ignore_parent_replication_key = True
 
     @property
@@ -3860,11 +3860,11 @@ class TrafficClonesStream(TrafficRestStream):
 
     name = "traffic_clones"
     path = "/repos/{org}/{repo}/traffic/clones"
-    primary_keys: ClassVar[list[str]] = ["repo", "org", "timestamp"]
+    primary_keys: Sequence[str] = ("repo", "org", "timestamp")
     replication_key = "timestamp"
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     records_jsonpath = "$.clones[*]"
     selected_by_default = False
 
@@ -3885,11 +3885,11 @@ class TrafficReferralPathsStream(TrafficRestStream):
 
     name = "traffic_referral_paths"
     path = "/repos/{org}/{repo}/traffic/popular/paths"
-    primary_keys: ClassVar[list[str]] = ["repo", "org", "path"]
+    primary_keys: Sequence[str] = ("repo", "org", "path")
     replication_key = None
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     records_jsonpath = "[*]"
     selected_by_default = False
 
@@ -3911,11 +3911,11 @@ class TrafficReferrersStream(TrafficRestStream):
 
     name = "traffic_referrers"
     path = "/repos/{org}/{repo}/traffic/popular/referrers"
-    primary_keys: ClassVar[list[str]] = ["repo", "org", "referrer"]
+    primary_keys: Sequence[str] = ("repo", "org", "referrer")
     replication_key = None
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     records_jsonpath = "[*]"
     selected_by_default = False
 
@@ -3936,11 +3936,11 @@ class TrafficPageViewsStream(TrafficRestStream):
 
     name = "traffic_pageviews"
     path = "/repos/{org}/{repo}/traffic/views"
-    primary_keys: ClassVar[list[str]] = ["repo", "org", "timestamp"]
+    primary_keys: Sequence[str] = ("repo", "org", "timestamp")
     replication_key = None
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     records_jsonpath = "$.views[*]"
     selected_by_default = False
 
@@ -3961,10 +3961,10 @@ class BranchesStream(GitHubRestStream):
 
     name = "branches"
     path = "/repos/{org}/{repo}/branches"
-    primary_keys: ClassVar[list[str]] = ["repo", "org", "name"]
+    primary_keys: Sequence[str] = ("repo", "org", "name")
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     tolerated_http_errors: ClassVar[list[int]] = [404]
 
     schema = th.PropertiesList(
@@ -4003,10 +4003,10 @@ class TagsStream(GitHubRestStream):
 
     name = "tags"
     path = "/repos/{org}/{repo}/tags"
-    primary_keys: ClassVar[list[str]] = ["repo", "org", "name"]
+    primary_keys: Sequence[str] = ("repo", "org", "name")
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
 
     schema = th.PropertiesList(
         # Parent Keys
@@ -4033,10 +4033,10 @@ class DeploymentsStream(GitHubRestStream):
 
     name = "deployments"
     path = "/repos/{org}/{repo}/deployments"
-    primary_keys: ClassVar[list[str]] = ["node_id"]
+    primary_keys: Sequence[str] = ("node_id",)
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
 
     schema = th.PropertiesList(
         # Parent Keys
@@ -4104,10 +4104,10 @@ class DeploymentStatusesStream(GitHubRestStream):
 
     name = "deployment_statuses"
     path = "/repos/{org}/{repo}/deployments/{deployment_id}/statuses"
-    primary_keys: ClassVar[list[str]] = ["node_id"]
+    primary_keys: Sequence[str] = ("node_id",)
     parent_stream_type = DeploymentsStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org", "deployment_id"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org", "deployment_id")
     tolerated_http_errors: ClassVar[list[int]] = [404]
 
     schema = th.PropertiesList(
@@ -4161,11 +4161,11 @@ class CustomPropertiesStream(GitHubRestStream):
 
     name = "custom_properties"
     path = "/repos/{org}/{repo}/properties/values"
-    primary_keys: ClassVar[list[str]] = ["repo", "org", "property_name"]
+    primary_keys: Sequence[str] = ("repo", "org", "property_name")
     replication_key = None
     parent_stream_type = RepositoryStream
     ignore_parent_replication_key = True
-    state_partitioning_keys: ClassVar[list[str]] = ["repo", "org"]
+    state_partitioning_keys: Sequence[str] | None = ("repo", "org")
 
     schema = th.PropertiesList(
         # Parent Keys
