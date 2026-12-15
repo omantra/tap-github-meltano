@@ -70,8 +70,13 @@ required-version = ">=0.9.17"
 
 [dependency-groups]
 dev = [
+    { include-group = "lint" },
     { include-group = "test" },
     { include-group = "type" },
+]
+lint = [
+    # Keep in step with the ruff-pre-commit rev in .pre-commit-config.yaml.
+    "ruff==0.15.20",
 ]
 test = [
     "pytest~=9.0",
@@ -142,6 +147,10 @@ select = [
 requires = [
     "tox>=4.55",
     "tox-gh>=1.6.1",
+    # Provides the uv-venv-lock-runner used by env_run_base. 1.39 is the
+    # version checked: its lock runner maps `dependency_groups` to
+    # `uv sync --group` and then skips the default (`dev`) group.
+    "tox-uv>=1.39",
 ]
 env_list = [
     "type",
@@ -167,6 +176,17 @@ env_list = [
 
 [tool.tox.env_run_base]
 description = "Run test under {base_python}"
+# Install the project and its dependency groups from uv.lock (`uv sync
+# --locked`) rather than resolving afresh, so a checker such as ty only
+# changes version when uv.lock does. A stale lock fails the run.
+runner = "uv-venv-lock-runner"
+# Interpreter for envs whose name implies none (`type`, `noconfig`). Without
+# this they use tox's own interpreter, which `uvx tox` may pick below
+# requires-python, and `uv sync` then refuses it. CI uses the job's matrix
+# version; locally, the dev default from .python-version.
+default_base_python = [
+  { replace = "env", name = "TOX_GH_MAJOR_MINOR", default = "3.12" },
+]
 dependency_groups = [
   "test",
 ]
