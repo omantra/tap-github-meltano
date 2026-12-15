@@ -8,8 +8,6 @@ import time
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 from urllib.parse import parse_qs, urlparse
 
-import requests
-from backoff import expo, full_jitter, on_exception
 from dateutil.parser import parse
 from nested_lookup import nested_lookup
 from singer_sdk.exceptions import FatalAPIError, RetriableAPIError
@@ -23,10 +21,19 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
     from logging import Logger
 
+    import requests
     from backoff.types import Details
     from singer_sdk.helpers.types import Context
 
 EMPTY_REPO_ERROR_STATUS = 409
+
+# The headers `TokenManager.update_rate_limit` reads.
+_RATE_LIMIT_HEADERS = (
+    "X-RateLimit-Limit",
+    "X-RateLimit-Remaining",
+    "X-RateLimit-Reset",
+    "X-RateLimit-Used",
+)
 
 
 def _get_request_query_parameter(
@@ -41,6 +48,14 @@ def _get_request_query_parameter(
     # parse_qs interprets a literal "+" as a space. Restore it so timestamps
     # remain timezone-aware whether the URL contains "+" or "%2B".
     return values[0].replace(" ", "+")
+
+
+def _is_primary_rate_limit(response: requests.Response) -> bool:
+    """Return whether a response is GitHub's primary rate-limit 403."""
+    return (
+        response.status_code == 403
+        and "rate limit exceeded" in str(response.content).lower()
+    )
 
 
 class GitHubRestPaginator(BaseAPIPaginator[int | str | None]):
@@ -254,28 +269,6 @@ class GitHubRestStream(RESTStream):
         headers["User-Agent"] = cast("str", self.config.get("user_agent", "tap-github"))
         return headers
 
-    @on_exception(
-        expo,
-        RetriableAPIError,
-        max_tries=5,
-        # `jitter` must be a callable taking the computed wait and returning the
-        # jittered wait; passing a bare float raises TypeError on the first retry.
-        jitter=full_jitter,
-    )
-    def _send_request_with_backoff(
-        self, request: requests.PreparedRequest
-    ) -> requests.Response:
-        """Send a request with retries, auth, validation, and rate-limit tracking."""
-        request = self.authenticator.authenticate_request(request)
-
-        session = requests.Session()
-        response = session.send(request)
-
-        self.validate_response(response)
-        self.authenticator.update_rate_limit(response.headers)
-
-        return response
-
     def get_records(self, context: Context | None) -> Iterable[dict[str, Any]]:
         """
         Override parent method to set organization-specific authentication
@@ -385,12 +378,14 @@ class GitHubRestStream(RESTStream):
                 f"[GitHub-Request-Id: {github_request_id}]"
             )
             # Retry on rate limiting
-            if (
-                response.status_code == 403
-                and "rate limit exceeded" in str(response.content).lower()
-            ):
-                # Update token
-                self.authenticator.get_next_auth_token()
+            if _is_primary_rate_limit(response):
+                # xflow: record the exhausted token's limit and reset time, so
+                # that `get_next_auth_token()` skips it and, once every token is
+                # spent, knows how long to wait. Rotation happens once, in
+                # `backoff_handler`; rotating here as well would rotate twice
+                # per retry and could pick the token that just failed.
+                if all(h in response.headers for h in _RATE_LIMIT_HEADERS):
+                    self.authenticator.update_rate_limit(response.headers)
                 # Raise an error to force a retry with the new token.
                 raise RetriableAPIError(msg, response)
 
@@ -475,8 +470,7 @@ class GitHubRestStream(RESTStream):
         if (
             isinstance(exc, RetriableAPIError)
             and exc.response is not None
-            and exc.response.status_code == 403
-            and "rate limit exceeded" in str(exc.response.content)
+            and _is_primary_rate_limit(exc.response)
         ):
             # we hit a rate limit, rotate token
             prepared_request = details["args"][0]
@@ -544,13 +538,6 @@ class GitHubDiffStream(GitHubRestStream):
                 return
 
         yield {"diff": response.text, "success": True}
-
-    def make_request(
-        self,
-        prepared_request: requests.PreparedRequest,
-        context: dict | None = None,
-    ) -> requests.Response:
-        return self._send_request_with_backoff(prepared_request)
 
 
 class GitHubGraphqlStream(GraphQLStream, GitHubRestStream):
