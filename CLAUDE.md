@@ -23,6 +23,7 @@ To re-baseline on a newer upstream: create `xflow_dev` fresh from the updated `m
 - **`PullRequestFilesStream`** (`pulls/{pull_number}/files`) and `pull_number` on `ReviewCommentsStream` (parsed from `pull_request_url`).
 - **Single-object jsonpath regression test**: endpoints returning one object (not a list) must declare `records_jsonpath = "$"`, because jsonpath-ng 1.18 makes `$[*]` on an object yield its values. xflow fixed this first; upstream adopted the same `$` selection in v1.31.0 (#617), so the stream code is now upstream's. xflow keeps the offline regression test `tests/test_single_object_jsonpath.py`, which covers `OrganizationStream`, `TeamRolesStream`, `ReadmeStream`, `CommunityProfileStream`, `UserStream` and `RepositoryStream` (per config mode).
 - **GraphQL error filter** (`tests/__init__.py`): `requests-cache` refuses to cache a GraphQL response carrying `errors`, since GitHub answers those with HTTP 200.
+- **Upstream's scheduled lockfile refresh is disabled here**: the `refresh` job in `.github/workflows/refresh-lockfile.yml` runs only in `MeltanoLabs/tap-github` (like release.yml's publish guard), because dependabot already proposes bumps in this fork and a PR opened with `GITHUB_TOKEN` would never run the required CI checks.
 
 OAuth tokens are not handled specially — GitHub accepts them with the same `token`/`Bearer` header as PATs and this fork doesn't refresh them, so pass them via `auth_token` / `additional_auth_tokens` like any other token.
 

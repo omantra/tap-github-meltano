@@ -14,6 +14,7 @@ permissions: {}
 jobs:
   refresh:
     name: Refresh uv.lock
+    if: github.repository == 'MeltanoLabs/tap-github'
     runs-on: ubuntu-latest
     permissions:
       contents: write # push the branch
