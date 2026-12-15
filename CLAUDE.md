@@ -17,11 +17,11 @@ This is xflow's fork of `MeltanoLabs/tap-github`. Two long-lived branches:
 
 To re-baseline on a newer upstream: create `xflow_dev` fresh from the updated `main`, then replay the xflow commits onto a `tmp/xflow_r1_merge` staging branch (resolve conflicts there), and fast-forward `xflow_dev` to it. The older `develop` / `task/meltano_4.x` branches shadowed MeltanoLabs' own `develop` and are no longer used.
 
-**xflow enhancements layered on top of upstream** (all in `authenticator.py` / `client.py` / `repository_streams.py`):
+**xflow enhancements layered on top of upstream** (code in `authenticator.py` / `client.py` / `repository_streams.py`, plus test-side additions under `tests/`):
 
 - **Rate-limit wait + retry**: when every candidate token is exhausted, `get_next_auth_token()` sleeps until the earliest reset among the *candidates* (see Authentication below) instead of erroring; on a primary rate-limit 403, `client.py`'s `validate_response` records the exhausted token's limit and reset time before raising `RetriableAPIError`, and `backoff_handler` (called by the SDK's `request_decorator`) rotates the token once per retry.
 - **`PullRequestFilesStream`** (`pulls/{pull_number}/files`) and `pull_number` on `ReviewCommentsStream` (parsed from `pull_request_url`).
-- **Single-object jsonpath**: endpoints returning one object (not a list) declare `records_jsonpath = "$"`, because jsonpath-ng 1.18 makes `$[*]` on an object yield its values. Covered offline by `tests/test_single_object_jsonpath.py`.
+- **Single-object jsonpath regression test**: endpoints returning one object (not a list) must declare `records_jsonpath = "$"`, because jsonpath-ng 1.18 makes `$[*]` on an object yield its values. xflow fixed this first; upstream adopted the same `$` selection in v1.31.0 (#617), so the stream code is now upstream's. xflow keeps the offline regression test `tests/test_single_object_jsonpath.py`, which covers `OrganizationStream`, `TeamRolesStream`, `ReadmeStream`, `CommunityProfileStream`, `UserStream` and `RepositoryStream` (per config mode).
 - **GraphQL error filter** (`tests/__init__.py`): `requests-cache` refuses to cache a GraphQL response carrying `errors`, since GitHub answers those with HTTP 200.
 
 OAuth tokens are not handled specially — GitHub accepts them with the same `token`/`Bearer` header as PATs and this fork doesn't refresh them, so pass them via `auth_token` / `additional_auth_tokens` like any other token.
