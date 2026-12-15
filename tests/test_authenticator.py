@@ -1032,8 +1032,8 @@ class TestGitHubTokenAuthenticator:
 
                 # Verify fallback info message was logged
                 mock_logger.info.assert_any_call(
-                    "No org-specific tokens found for 'some-org', "
-                    "using org-agnostic tokens"
+                    "No org-specific tokens found for '%s', using org-agnostic tokens",
+                    "some-org",
                 )
 
     def test_initialization_prefers_org_specific_over_org_agnostic(self, mock_stream):
@@ -1258,3 +1258,276 @@ class TestGitHubTokenAuthenticator:
                     auth.set_organization("other-org")
                     assert auth.active_token == fallback_token
                     assert auth.current_organization == "other-org"
+
+    def test_org_auth_tokens_stores_by_org(self, mock_stream):
+        """Test that org_auth_tokens stores personal tokens by organization."""
+        with (
+            patch.object(
+                GitHubTokenAuthenticator,
+                "get_env",
+                return_value={},
+            ),
+            patch.object(PersonalTokenManager, "is_valid_token", return_value=True),
+        ):
+            stream = mock_stream
+            stream.config.update(
+                {
+                    "auth_token": "personal_token",
+                    "org_auth_tokens": [
+                        {"org": "org1", "token": "org1_token"},
+                        {"org": "org2", "token": "org2_token_a"},
+                        {"org": "org2", "token": "org2_token_b"},
+                    ],
+                }
+            )
+            auth = GitHubTokenAuthenticator.from_stream(stream=stream)
+            token_managers = auth.prepare_tokens()
+
+            assert [tm.token for tm in token_managers["org1"]] == ["org1_token"]
+            assert sorted(tm.token for tm in token_managers["org2"]) == [
+                "org2_token_a",
+                "org2_token_b",
+            ]
+            assert [tm.token for tm in token_managers[None]] == ["personal_token"]
+
+    def test_set_organization_switches_to_org_auth_token(self, mock_stream):
+        """Test that each organization uses its own personal token."""
+        with (
+            patch.object(
+                GitHubTokenAuthenticator,
+                "get_env",
+                return_value={},
+            ),
+            patch.object(PersonalTokenManager, "is_valid_token", return_value=True),
+        ):
+            stream = mock_stream
+            stream.config.update(
+                {
+                    "org_auth_tokens": [
+                        {"org": "org1", "token": "org1_token"},
+                        {"org": "org2", "token": "org2_token"},
+                    ],
+                }
+            )
+            auth = GitHubTokenAuthenticator.from_stream(stream=stream)
+
+            auth.set_organization("org2")
+            assert auth.active_token.token == "org2_token"
+            auth.set_organization("org1")
+            assert auth.active_token.token == "org1_token"
+
+    def test_get_next_auth_token_keeps_org_auth_tokens_isolated(self, mock_stream):
+        """Test an org's personal tokens are not used for another org."""
+        with (
+            patch.object(
+                GitHubTokenAuthenticator,
+                "get_env",
+                return_value={},
+            ),
+            patch.object(PersonalTokenManager, "is_valid_token", return_value=True),
+        ):
+            stream = mock_stream
+            stream.config.update(
+                {
+                    "org_auth_tokens": [
+                        {"org": "org1", "token": "org1_token"},
+                        {"org": "org2", "token": "org2_token"},
+                    ],
+                }
+            )
+            auth = GitHubTokenAuthenticator.from_stream(stream=stream)
+            auth.set_organization("org1")
+            org1_token = auth.token_managers["org1"][0]
+            org2_token = auth.token_managers["org2"][0]
+
+            with (
+                patch.object(org1_token, "has_calls_remaining", return_value=False),
+                patch.object(org2_token, "has_calls_remaining", return_value=True),
+                pytest.raises(
+                    RuntimeError,
+                    match="All GitHub tokens have hit their rate limit",
+                ),
+            ):
+                auth.get_next_auth_token()
+
+
+class _FakeClock:
+    """A clock for `tap_github.authenticator` that `time.sleep` advances."""
+
+    def __init__(self, start: datetime) -> None:
+        self.now = start
+        self.sleep = MagicMock(side_effect=self._advance)
+
+    def _advance(self, seconds: float) -> None:
+        self.now += timedelta(seconds=seconds)
+
+
+@pytest.fixture
+def clock():
+    """Freeze the authenticator's clock; `time.sleep` advances it instantly."""
+    fake = _FakeClock(datetime(2026, 1, 1, 12, 0, tzinfo=UTC))
+
+    class FakeDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return fake.now if tz is None else fake.now.astimezone(tz)
+
+    with (
+        patch("tap_github.authenticator.datetime", FakeDatetime),
+        patch("tap_github.authenticator.time") as mock_time,
+    ):
+        mock_time.sleep = fake.sleep
+        yield fake
+
+
+class TestRateLimitWaitWithOrgTokens:
+    """The xflow wait-until-reset path combined with org-specific PATs (#621).
+
+    Offline: token validation, `datetime.now` and `time.sleep` are all mocked.
+    """
+
+    @staticmethod
+    def _authenticator(stream, **config):
+        stream.config.update(config)
+        with (
+            patch.object(GitHubTokenAuthenticator, "get_env", return_value={}),
+            patch.object(PersonalTokenManager, "is_valid_token", return_value=True),
+        ):
+            auth = GitHubTokenAuthenticator.from_stream(stream=stream)
+        by_token = {
+            tm.token: tm for pool in auth.token_managers.values() for tm in pool
+        }
+        return auth, by_token
+
+    @staticmethod
+    def _set_usage(token_manager, used, reset_at):
+        token_manager.rate_limit = 5000
+        token_manager.rate_limit_used = used
+        token_manager.rate_limit_reset = reset_at
+
+    def _exhaust(self, token_manager, reset_at):
+        self._set_usage(token_manager, 5000, reset_at)
+
+    def test_org_pat_used_without_sleeping_while_it_has_quota(self, mock_stream, clock):
+        auth, tokens = self._authenticator(
+            mock_stream,
+            auth_token="personal",
+            org_auth_tokens=[
+                {"org": "org1", "token": "org1_a"},
+                {"org": "org1", "token": "org1_b"},
+            ],
+        )
+        auth.set_organization("org1")
+        auth.active_token = tokens["org1_a"]
+        self._set_usage(tokens["org1_a"], 100, clock.now + timedelta(minutes=30))
+
+        # The active org PAT still has quota: used as is.
+        request = requests.Request("GET", "https://api.github.com/x").prepare()
+        auth.authenticate_request(request)
+        assert request.headers["Authorization"] == "token org1_a"
+
+        # Once it is exhausted, rotation stays in the org's pool, without waiting.
+        self._exhaust(tokens["org1_a"], clock.now + timedelta(minutes=30))
+        self._set_usage(tokens["org1_b"], 100, clock.now + timedelta(minutes=30))
+        request = requests.Request("GET", "https://api.github.com/x").prepare()
+        auth.authenticate_request(request)
+
+        assert request.headers["Authorization"] == "token org1_b"
+        assert auth.active_token is tokens["org1_b"]
+        clock.sleep.assert_not_called()
+
+    def test_org_without_own_pool_falls_back_to_org_agnostic_pats_first(
+        self, mock_stream, clock
+    ):
+        auth, tokens = self._authenticator(
+            mock_stream,
+            additional_auth_tokens=["personal_a", "personal_b"],
+            org_auth_tokens=[{"org": "org1", "token": "org1_pat"}],
+        )
+        # org2 has no pool of its own, so the org-agnostic pool comes first...
+        auth.set_organization("org2")
+        auth.active_token = tokens["personal_a"]
+        self._exhaust(tokens["personal_a"], clock.now + timedelta(minutes=30))
+
+        auth.get_next_auth_token()
+        assert auth.active_token is tokens["personal_b"]
+
+        # ...and another org's PAT only once the org-agnostic pool is exhausted.
+        self._exhaust(tokens["personal_b"], clock.now + timedelta(minutes=30))
+        auth.get_next_auth_token()
+        assert auth.active_token is tokens["org1_pat"]
+        clock.sleep.assert_not_called()
+
+    def test_org_pool_exhausted_waits_for_its_own_earliest_reset(
+        self, mock_stream, clock, caplog: pytest.LogCaptureFixture
+    ):
+        """Every PAT exhausted: one sleep, then the org's own PAT, never another's."""
+        auth, tokens = self._authenticator(
+            mock_stream,
+            auth_token="personal",
+            org_auth_tokens=[
+                {"org": "org1", "token": "org1_a"},
+                {"org": "org1", "token": "org1_b"},
+            ],
+        )
+        auth.set_organization("org1")
+        auth.active_token = tokens["org1_a"]
+        self._exhaust(tokens["org1_a"], clock.now + timedelta(seconds=300))
+        self._exhaust(tokens["org1_b"], clock.now + timedelta(seconds=120))
+        # Resets first, but belongs to the org-agnostic pool, which org1 never uses.
+        self._exhaust(tokens["personal"], clock.now + timedelta(seconds=30))
+
+        with caplog.at_level(logging.WARNING, logger="tap_github.authenticator"):
+            auth.get_next_auth_token()
+
+        clock.sleep.assert_called_once_with(125)
+        assert auth.active_token is tokens["org1_b"]
+        # The #609 warning names the exhausted token and its reset.
+        assert "has hit its rate limit" in caplog.text
+        assert tokens["org1_b"].rate_limit_reset.isoformat() in caplog.text
+
+    @pytest.mark.parametrize(
+        ("personal_reset", "org1_reset", "expected_wait", "expected_token"),
+        [
+            pytest.param(60, 60, 65, "personal", id="same-reset-picks-agnostic"),
+            pytest.param(200, 60, 65, "org1_pat", id="earlier-reset-wins"),
+        ],
+    )
+    def test_all_pats_exhausted_waits_once_then_selects_in_priority_order(
+        self,
+        mock_stream,
+        clock,
+        personal_reset,
+        org1_reset,
+        expected_wait,
+        expected_token,
+    ):
+        auth, tokens = self._authenticator(
+            mock_stream,
+            auth_token="personal",
+            org_auth_tokens=[{"org": "org1", "token": "org1_pat"}],
+        )
+        auth.set_organization("org2")  # no pool of its own
+        auth.active_token = tokens["personal"]
+        self._exhaust(tokens["personal"], clock.now + timedelta(seconds=personal_reset))
+        self._exhaust(tokens["org1_pat"], clock.now + timedelta(seconds=org1_reset))
+
+        auth.get_next_auth_token()
+
+        clock.sleep.assert_called_once_with(expected_wait)
+        assert auth.active_token is tokens[expected_token]
+
+    def test_raises_if_still_exhausted_after_waiting(self, mock_stream, clock):
+        auth, tokens = self._authenticator(
+            mock_stream, org_auth_tokens=[{"org": "org1", "token": "org1_pat"}]
+        )
+        auth.set_organization("org1")
+        self._exhaust(tokens["org1_pat"], clock.now + timedelta(seconds=60))
+
+        with (
+            patch.object(tokens["org1_pat"], "has_calls_remaining", return_value=False),
+            pytest.raises(RuntimeError, match="even after waiting"),
+        ):
+            auth.get_next_auth_token()
+
+        clock.sleep.assert_called_once_with(65)

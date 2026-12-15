@@ -9,14 +9,18 @@ on:
   # gated on being the upstream repo, so a manual run only ever builds.
   workflow_dispatch:
 
-permissions:
-  contents: write
-  id-token: write
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
 
 jobs:
   build:
     name: Build wheel and sdist
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write  # PyPI trusted publishing
     outputs:
       name: ${{ steps.baipp.outputs.package_name }}
       version: ${{ steps.baipp.outputs.package_version }}
@@ -24,12 +28,13 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0
-    # v3.0.0 ships Twine 7, which understands packaging metadata 2.5. The
+        persist-credentials: false
+    # v3.x ships Twine 7, which understands packaging metadata 2.5. The
     # pinned v2.18.0 carried an older Twine whose `twine check --strict` failed
     # with "'2.5' is not a valid metadata version" once hatchling started
     # emitting it. Upstream no longer force-tags @v3/@v3.0, so pin the exact
     # version and hash.
-    - uses: hynek/build-and-inspect-python-package@2abe76da66d0a6a4a227101f9348ee855797cfa5 # v3.0.1
+    - uses: hynek/build-and-inspect-python-package@67230f7b8410ae0052b39c1efc89d89fff43ff10 # v3.0.2
       id: baipp
 
   publish:
@@ -42,14 +47,17 @@ jobs:
     # succeed against someone else's package.
     if: startsWith(github.ref, 'refs/tags/') && github.repository == 'MeltanoLabs/tap-github'
     needs: [build]
+    permissions:
+      contents: write  # Needed to upload artifacts to the release
+      id-token: write  # Needed for OIDC PyPI publishing
     environment:
       name: pypi
       url: https://pypi.org/project/${{ needs.build.outputs.name }}/${{ needs.build.outputs.version }}
 
     steps:
-    - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: Packages
         path: dist
     - name: Deploy to PyPI
-      uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2
+      uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

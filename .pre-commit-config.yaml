@@ -3,6 +3,8 @@ ci:
   autofix_commit_msg: 'chore: pre-commit autofix'
   autoupdate_schedule: quarterly
   autoupdate_commit_msg: 'chore: pre-commit autoupdate'
+  skip:
+  - uv-lock
 
 repos:
 - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -15,17 +17,19 @@ repos:
   - id: end-of-file-fixer
   - id: trailing-whitespace
 
-
 - repo: https://github.com/astral-sh/ruff-pre-commit
-  rev: v0.15.20
+  rev: v0.17.1
   hooks:
     - id: ruff-check
       args: [ --fix, --show-fixes ]
     - id: ruff-format
 
 - repo: https://github.com/astral-sh/uv-pre-commit
-  rev: 0.11.28
+  rev: "0.13.4"
   hooks:
+    # xflow: no exclude-newer window here (upstream passes --exclude-newer=P7D).
+    # tox and CI run against uv.lock as written, and a 7-day window cannot
+    # resolve a lock that pins a release newer than that window.
     - id: uv-lock
     - id: uv-sync
 
