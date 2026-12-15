@@ -1,0 +1,166 @@
+{
+  "_comment": "agile-ralph configuration (docs/agile-ralph/Design.md §5). Committed. Keys you leave out take the built-in defaults; _comment keys are ignored. Override any key from .env with RALPH__section__key=value.",
+  "profile": "auto",
+  "env_files": [
+    ".env",
+    "../.env"
+  ],
+  "repos": {
+    "tap-github-meltano": {
+      "prepare": "uv sync"
+    }
+  },
+  "plan": {
+    "docs": [
+      "CLAUDE.md"
+    ],
+    "instructions": "Branch base and target is xflow_dev; never touch `main`, a read-only mirror of MeltanoLabs/tap-github.\nverify_cmd baseline for every task: `uv sync --frozen -q && uv run ruff check tap_github tests && uv run ruff format --check tap_github tests && uv run mypy tap_github && uv run ty check tap_github && uv run pytest -q -p no:cacheprovider -m noconfig && uv run pytest -q -p no:cacheprovider tests/test_authenticator.py`, plus any offline test file the task adds. Drop `--frozen` for tasks that change dependencies (uv.lock is then part of the change). No GitHub token reaches sessions: never put live API tests in a verify_cmd. A story that changes authentication, the request/retry path or stream extraction needs the full live suite (CLAUDE.md) run locally before merge: say so in its notes, so it is run with --no-auto-merge.\nDependency bumps that supersede dependabot PRs are reproduced with `uv lock --upgrade-package <pkg>` (or the workflow edit), never by merging dependabot branches.\nAn upstream sync merges `origin/main` with `git merge --no-ff` (a real merge commit; never squash, rebase or cherry-pick upstream commits) and keeps the xflow enhancements CLAUDE.md lists.\nSessions cannot edit `.pre-commit-config.yaml` (Claude Code treats it as sensitive): plan any change to it as a step for a person, not a task.\nThis repository is public: no Omantra-internal names, hosts, Jira keys or customer data in code, commits, comments or docs.",
+    "max_files_per_task": 5,
+    "forbidden_paths": [
+      ".ralph",
+      ".github/agile.json"
+    ]
+  },
+  "tracker": {
+    "type": "gh-agile",
+    "org_rules": {
+      "omantra": "jira"
+    },
+    "project_key": "TGM",
+    "query": null,
+    "jira": {
+      "board_id": null,
+      "sprint_field": "auto",
+      "transitions": {
+        "start": "In Progress",
+        "review": null,
+        "done": "Done"
+      }
+    }
+  },
+  "git": {
+    "base": "xflow_dev",
+    "target": "xflow_dev",
+    "stack": "auto",
+    "branch_template": "{type}/{key}_{slug}",
+    "commit_trailer": "Co-Authored-By: Claude <noreply@anthropic.com>",
+    "pr_footer": "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+  },
+  "merge": {
+    "_comment": "Feature-branch mode: set git.target to feature/<slug> and merge.auto to true; the final PR to git.base is always merged by a person.",
+    "auto": true,
+    "allowed": true,
+    "method": "merge",
+    "final_pr": true,
+    "require_checks": true,
+    "wait_minutes": 60
+  },
+  "review": {
+    "_comment": "per_task: true reviews every task's commit, \"high\" only in high-risk stories, false never; the story review always runs. max_rounds: ralph.py reviews while each round finds fewer defects, up to this ceiling.",
+    "per_task": "high",
+    "max_rounds": 6,
+    "brief_files": [
+      "CLAUDE.md"
+    ],
+    "require_different_model": false
+  },
+  "profiles": {
+    "linux-claude": {
+      "_comment": "Linux workstation, Claude Code logged in, native docker.",
+      "models": {
+        "worker": {
+          "model": "sonnet",
+          "endpoint": "cloud",
+          "effort": "medium"
+        },
+        "expert": {
+          "model": "opus",
+          "endpoint": "cloud",
+          "effort": "high"
+        },
+        "reviewer": {
+          "model": "sonnet",
+          "endpoint": "cloud",
+          "effort": "medium"
+        },
+        "high_risk_reviewer": {
+          "model": "opus",
+          "endpoint": "cloud",
+          "effort": "high"
+        }
+      },
+      "runtime": {
+        "container": "docker"
+      }
+    },
+    "mac-claude": {
+      "_comment": "Mac, Claude Code logged in, colima.",
+      "models": {
+        "worker": {
+          "model": "sonnet",
+          "endpoint": "cloud",
+          "effort": "medium"
+        },
+        "expert": {
+          "model": "opus",
+          "endpoint": "cloud",
+          "effort": "high"
+        },
+        "reviewer": {
+          "model": "sonnet",
+          "endpoint": "cloud",
+          "effort": "medium"
+        },
+        "high_risk_reviewer": {
+          "model": "opus",
+          "endpoint": "cloud",
+          "effort": "high"
+        }
+      },
+      "runtime": {
+        "container": "none"
+      }
+    },
+    "mac-qwen": {
+      "_comment": "Apple Silicon Mac with a local Qwen3-Coder worker (setup/dev-setup.sh with LLM=ollama); cloud expert and reviewers. Select with RALPH_PROFILE=mac-qwen in .env.",
+      "models": {
+        "worker": {
+          "model": "qwen3-coder:30b",
+          "endpoint": "local",
+          "effort": null
+        },
+        "expert": {
+          "model": "opus",
+          "endpoint": "cloud",
+          "effort": "high"
+        },
+        "reviewer": {
+          "model": "sonnet",
+          "endpoint": "cloud",
+          "effort": "medium"
+        },
+        "high_risk_reviewer": {
+          "model": "opus",
+          "endpoint": "cloud",
+          "effort": "high"
+        }
+      },
+      "endpoints": {
+        "local": {
+          "type": "ollama",
+          "base_url": "http://localhost:11434",
+          "start": false
+        }
+      },
+      "runtime": {
+        "container": "colima",
+        "colima": {
+          "memory": 16
+        }
+      }
+    }
+  },
+  "agent": {
+    "timeout_minutes": 45
+  }
+}

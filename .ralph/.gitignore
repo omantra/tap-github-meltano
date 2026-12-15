@@ -1,0 +1,6 @@
+# agile-ralph state: the queue, logs, reviews and metrics stay local
+*
+!.gitignore
+!config.json
+!prompts/
+!prompts/*.md
