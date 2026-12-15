@@ -70,8 +70,13 @@ required-version = ">=0.9.17"
 
 [dependency-groups]
 dev = [
+    { include-group = "lint" },
     { include-group = "test" },
     { include-group = "type" },
+]
+lint = [
+    # Keep in step with the ruff-pre-commit rev in .pre-commit-config.yaml.
+    "ruff==0.15.20",
 ]
 test = [
     "pytest~=9.0",
