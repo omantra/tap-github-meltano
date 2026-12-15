@@ -1,0 +1,38 @@
+{
+  "boards": [
+    {
+      "name": "Sprint board",
+      "type": "scrum"
+    },
+    {
+      "name": "Backlog",
+      "type": "backlog"
+    },
+    {
+      "name": "Roadmap",
+      "type": "roadmap"
+    }
+  ],
+  "keys": [
+    {
+      "key": "TGM",
+      "name": "tap-github-meltano",
+      "repo": "omantra/tap-github-meltano"
+    }
+  ],
+  "project": {
+    "issue_title_prefix": "off",
+    "key": "TGM",
+    "name": "tap-github-meltano",
+    "number": 4,
+    "owner": "omantra"
+  },
+  "sprint": {
+    "ahead": 0,
+    "autocreate": false,
+    "cadence_days": 14,
+    "name_template": "{n:04d} W{iso_week}-{year}",
+    "start_day": "monday",
+    "template": "none"
+  }
+}
