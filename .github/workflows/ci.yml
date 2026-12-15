@@ -2,13 +2,10 @@ name: CI
 
 on:
   # Run on all pull requests and on pushes to main / xflow_dev.
+  # No `paths:` filter on pull_request (xflow): `CI (3.12)` and `CI (3.13)` are
+  # required checks on xflow_dev, so a PR that skipped them (docs or config
+  # only) could never merge. The job is short: mypy + ty and `noconfig`.
   pull_request:
-    paths:
-    - .github/workflows/ci.yml
-    - pyproject.toml
-    - uv.lock
-    - tap_github/**
-    - tests/**
   push:
     branches:
       - main
