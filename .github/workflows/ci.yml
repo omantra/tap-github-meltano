@@ -92,7 +92,7 @@ jobs:
 
     - name: Install Tox
       run: |
-        uv tool install --with tox-gh tox
+        uv tool install --with tox-gh --with tox-uv tox
 
     - name: Run Tox
       id: test_pytest
