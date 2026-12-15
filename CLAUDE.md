@@ -13,12 +13,16 @@ This is xflow's fork of `MeltanoLabs/tap-github`. Two long-lived branches:
 - **`main`** — a *pristine read-only mirror* of `MeltanoLabs/tap-github` `main`. Never commit xflow work here. Re-sync with `git fetch upstream && git checkout main && git merge --ff-only upstream/main` (the `upstream` remote points at `github.com/MeltanoLabs/tap-github`).
 - **`xflow_dev`** — `main` plus xflow's enhancements. This is the working branch.
 
+`xflow_dev` now includes upstream v1.31.0, merged with a merge commit (not squashed) so the next sync starts from there.
+
 To re-baseline on a newer upstream: create `xflow_dev` fresh from the updated `main`, then replay the xflow commits onto a `tmp/xflow_r1_merge` staging branch (resolve conflicts there), and fast-forward `xflow_dev` to it. The older `develop` / `task/meltano_4.x` branches shadowed MeltanoLabs' own `develop` and are no longer used.
 
 **xflow enhancements layered on top of upstream** (all in `authenticator.py` / `client.py` / `repository_streams.py`):
 
-- **Rate-limit wait + retry**: when all tokens are exhausted, `get_next_auth_token()` sleeps until the earliest token reset instead of erroring; `client.py`'s `_send_request_with_backoff` adds `backoff` retries.
+- **Rate-limit wait + retry**: when every candidate token is exhausted, `get_next_auth_token()` sleeps until the earliest reset among the *candidates* (see Authentication below) instead of erroring; `client.py`'s `_send_request_with_backoff` records the exhausted token's limit and reset time, and `backoff_handler` rotates the token once per retry.
 - **`PullRequestFilesStream`** (`pulls/{pull_number}/files`) and `pull_number` on `ReviewCommentsStream` (parsed from `pull_request_url`).
+- **Single-object jsonpath**: endpoints returning one object (not a list) declare `records_jsonpath = "$"`, because jsonpath-ng 1.18 makes `$[*]` on an object yield its values. Covered offline by `tests/test_single_object_jsonpath.py`.
+- **GraphQL error filter** (`tests/__init__.py`): `requests-cache` refuses to cache a GraphQL response carrying `errors`, since GitHub answers those with HTTP 200.
 
 OAuth tokens are not handled specially — GitHub accepts them with the same `token`/`Bearer` header as PATs and this fork doesn't refresh them, so pass them via `auth_token` / `additional_auth_tokens` like any other token.
 
@@ -73,19 +77,19 @@ If you add a stream, you must register its class in the appropriate `Streams` en
 
 **Stream base classes** live in `client.py`:
 
-- `GitHubRestStream` — base for all REST streams. Handles page/cursor pagination (`use_cursor_pagination`), the `since` parameter and the `use_fake_since_parameter` workaround for endpoints missing it, `MAX_PER_PAGE`/`MAX_RESULTS_LIMIT`, `tolerated_http_errors`, and rate-limit-aware request sending with `backoff` retries in `_send_request_with_backoff`.
-- `GitHubGraphqlStream` — GraphQL streams (e.g. stargazers).
+- `GitHubRestStream` — base for all REST streams. Handles page/cursor pagination (`use_cursor_pagination`), the `since` parameter, `MAX_PER_PAGE`/`MAX_RESULTS_LIMIT`, `tolerated_http_errors`, and rate-limit-aware request sending with `backoff` retries in `_send_request_with_backoff`. Pagination goes through `get_new_paginator()` (which replaced `get_next_page_token`), returning a `GitHubRestPaginator`. The paginator now owns the `use_fake_since_parameter` workaround for endpoints missing `since`: it stops paging client-side once records pass the replication cutoff. The stream still sets the `fake_since`/`direction` request parameters.
+- `GitHubGraphqlStream` — GraphQL streams (e.g. stargazers); `get_new_paginator()` returns a GraphQL paginator that honours `pagination_cutoff_jsonpath`.
 - `GitHubDiffStream` — streams that fetch `.diff` output.
 
 **Stream definitions** are grouped by domain, one large module each:
 
-- `repository_streams.py` (~3900 lines) — the bulk of streams (issues, PRs, commits, releases, traffic, workflows, …)
+- `repository_streams.py` (~4000 lines) — the bulk of streams (issues, PRs, commits, releases, traffic, workflows, …)
 - `organization_streams.py` — orgs, teams, projects, members
 - `user_streams.py` — users, starred, contributed-to
 
 **Parent-child streams** are the core pattern. Most streams declare `parent_stream_type = RepositoryStream` (or similar) and `state_partitioning_keys = ["repo", "org"]`. The parent's `get_child_context()` passes identifiers down; the child's `partitions` / `path` consume them. When adding a stream that depends on repo/org/PR/etc. context, follow this pattern rather than re-fetching parents. `skip_parent_streams` config lets parents be queried-but-not-emitted when only children are selected.
 
-**Authentication** (`authenticator.py`) supports a pool of credentials that rotate on rate-limit exhaustion. The authenticator is **decoupled from the stream** — `GitHubTokenAuthenticator.__init__` takes explicit kwargs, built from stream config in the `from_stream` classmethod (add new auth config there, not via `self.config`). `prepare_tokens()` returns an **org-keyed dict** `dict[str | None, list[TokenManager]]`: app keys can be org-scoped, while personal tokens are org-agnostic and stored under the `None` key. `get_next_auth_token()` selects candidates by priority (current-org pool → `None` pool → other orgs) since installation tokens are org-scoped. `TokenManager` subclasses: `PersonalTokenManager` (PATs — and OAuth tokens — from `auth_token` / `additional_auth_tokens` / any `GITHUB_TOKEN*` env var) and `AppTokenManager` (GitHub Apps — mint short-lived JWTs, refresh before `expiry_time_buffer`). Each manager tracks its own `rate_limit_remaining`; the authenticator honors `rate_limit_buffer` and, when everything is exhausted, waits until the earliest reset (xflow).
+**Authentication** (`authenticator.py`) supports a pool of credentials that rotate on rate-limit exhaustion. The authenticator is **decoupled from the stream** — `GitHubTokenAuthenticator.__init__` takes explicit kwargs, built from stream config in the `from_stream` classmethod (add new auth config there, not via `self.config`). `prepare_tokens()` returns an **org-keyed dict** `dict[str | None, list[TokenManager]]`: app keys (`org_auth_app_keys`) and personal tokens (`org_auth_tokens`, org-specific PATs) can be org-scoped, while `auth_token` / `additional_auth_tokens` / `GITHUB_TOKEN*` are org-agnostic and stored under the `None` key. `set_organization()` switches the active token when a stream's context carries an `org`. `_candidate_token_managers()` returns the pool usable for the current org: if the org has its own pool, *only* that pool (installation and fine-grained tokens are org-scoped, so another org's token would give misleading 404s); otherwise the `None` pool, then other orgs' pools. `get_next_auth_token()` walks those candidates, and the xflow wait uses the same list, so it waits for the earliest reset within the current org's pool rather than another pool's. `TokenManager` subclasses: `PersonalTokenManager` (PATs — and OAuth tokens — from `auth_token` / `additional_auth_tokens` / any `GITHUB_TOKEN*` env var) and `AppTokenManager` (GitHub Apps — mint short-lived JWTs, refresh before `expiry_time_buffer`). Each manager tracks its own rate-limit state; `has_calls_remaining()` honors `rate_limit_buffer` and logs a warning, once per reset time, naming the masked token and when it is expected to reset. When all candidates are exhausted the authenticator waits until the earliest reset (xflow).
 
 **Scraping** (`scraping.py`) handles data GitHub exposes only in HTML (not the API), e.g. dependents / used-by counts, via BeautifulSoup. Used by `ExtraMetricsStream`, `DependentsStream`.
 
