@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     import requests
-    from singer_sdk import Tap
+    from singer_sdk import Stream, Tap
     from singer_sdk.helpers.types import Context
 
     from tap_github.authenticator import GitHubTokenAuthenticator
@@ -58,7 +58,7 @@ class RepositoryStream(GitHubRestStream):
         return params
 
     @property
-    def path(self) -> str:  # type: ignore[override, return] # ty:ignore[invalid-return-type]
+    def path(self) -> str:  # type: ignore[override]
         """Return the API endpoint path. Path options are mutually exclusive."""
 
         if "searches" in self.config:
@@ -70,6 +70,8 @@ class RepositoryStream(GitHubRestStream):
             return "/repos/{org}/{repo}"
         if "organizations" in self.config:
             return "/orgs/{org}/repos"
+        msg = "One of searches, repositories or organizations must be set in config."
+        raise ValueError(msg)
 
     @property
     def records_jsonpath(self) -> str:
@@ -890,11 +892,12 @@ class IssuesStream(GitHubRestStream):
     name = "issues"
     path = "/repos/{org}/{repo}/issues"
     primary_keys: Sequence[str] = ("id",)
-    # Annotated so subclasses can widen these back: an unannotated assignment
-    # here would pin the attribute types to `str` / `type[RepositoryStream]`,
-    # which the issue sub-streams below legitimately override.
+    # Annotated with the SDK's own types so the issue sub-streams below can
+    # override these: an unannotated assignment would make mypy pin them to
+    # `str` / `type[RepositoryStream]`, and a type narrower than the SDK's
+    # `type[Stream] | None` is an incompatible mutable override for ty.
     replication_key: str | None = "updated_at"
-    parent_stream_type: type[GitHubRestStream] | None = RepositoryStream
+    parent_stream_type: type[Stream] | None = RepositoryStream
     ignore_parent_replication_key = True
     state_partitioning_keys: Sequence[str] | None = ("repo", "org")
     use_cursor_pagination = True
