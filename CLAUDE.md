@@ -19,7 +19,7 @@ To re-baseline on a newer upstream: create `xflow_dev` fresh from the updated `m
 
 **xflow enhancements layered on top of upstream** (all in `authenticator.py` / `client.py` / `repository_streams.py`):
 
-- **Rate-limit wait + retry**: when every candidate token is exhausted, `get_next_auth_token()` sleeps until the earliest reset among the *candidates* (see Authentication below) instead of erroring; `client.py`'s `_send_request_with_backoff` records the exhausted token's limit and reset time, and `backoff_handler` rotates the token once per retry.
+- **Rate-limit wait + retry**: when every candidate token is exhausted, `get_next_auth_token()` sleeps until the earliest reset among the *candidates* (see Authentication below) instead of erroring; on a primary rate-limit 403, `client.py`'s `validate_response` records the exhausted token's limit and reset time before raising `RetriableAPIError`, and `backoff_handler` (called by the SDK's `request_decorator`) rotates the token once per retry.
 - **`PullRequestFilesStream`** (`pulls/{pull_number}/files`) and `pull_number` on `ReviewCommentsStream` (parsed from `pull_request_url`).
 - **Single-object jsonpath**: endpoints returning one object (not a list) declare `records_jsonpath = "$"`, because jsonpath-ng 1.18 makes `$[*]` on an object yield its values. Covered offline by `tests/test_single_object_jsonpath.py`.
 - **GraphQL error filter** (`tests/__init__.py`): `requests-cache` refuses to cache a GraphQL response carrying `errors`, since GitHub answers those with HTTP 200.
@@ -77,7 +77,7 @@ If you add a stream, you must register its class in the appropriate `Streams` en
 
 **Stream base classes** live in `client.py`:
 
-- `GitHubRestStream` — base for all REST streams. Handles page/cursor pagination (`use_cursor_pagination`), the `since` parameter, `MAX_PER_PAGE`/`MAX_RESULTS_LIMIT`, `tolerated_http_errors`, and rate-limit-aware request sending with `backoff` retries in `_send_request_with_backoff`. Pagination goes through `get_new_paginator()` (which replaced `get_next_page_token`), returning a `GitHubRestPaginator`. The paginator now owns the `use_fake_since_parameter` workaround for endpoints missing `since`: it stops paging client-side once records pass the replication cutoff. The stream still sets the `fake_since`/`direction` request parameters.
+- `GitHubRestStream` — base for all REST streams. Handles page/cursor pagination (`use_cursor_pagination`), the `since` parameter, `MAX_PER_PAGE`/`MAX_RESULTS_LIMIT`, `tolerated_http_errors`, and rate-limit-aware request sending that retries through the SDK request decorator, `backoff_handler` and `backoff_max_tries`. Pagination goes through `get_new_paginator()` (which replaced `get_next_page_token`), returning a `GitHubRestPaginator`. The paginator now owns the `use_fake_since_parameter` workaround for endpoints missing `since`: it stops paging client-side once records pass the replication cutoff. The stream still sets the `fake_since`/`direction` request parameters.
 - `GitHubGraphqlStream` — GraphQL streams (e.g. stargazers); `get_new_paginator()` returns a GraphQL paginator that honours `pagination_cutoff_jsonpath`.
 - `GitHubDiffStream` — streams that fetch `.diff` output.
 
