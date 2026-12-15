@@ -27,8 +27,10 @@ repos:
 - repo: https://github.com/astral-sh/uv-pre-commit
   rev: "0.13.4"
   hooks:
+    # xflow: no exclude-newer window here (upstream passes --exclude-newer=P7D).
+    # tox and CI run against uv.lock as written, and a 7-day window cannot
+    # resolve a lock that pins a release newer than that window.
     - id: uv-lock
-      args: ["--exclude-newer=P7D"]
     - id: uv-sync
 
 - repo: https://github.com/hukkin/mdformat
