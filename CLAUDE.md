@@ -15,7 +15,14 @@ This is xflow's fork of `MeltanoLabs/tap-github`. Two long-lived branches:
 
 `xflow_dev` now includes upstream v1.31.0, merged with a merge commit (not squashed) so the next sync starts from there.
 
-To re-baseline on a newer upstream: create `xflow_dev` fresh from the updated `main`, then replay the xflow commits onto a `tmp/xflow_r1_merge` staging branch (resolve conflicts there), and fast-forward `xflow_dev` to it. The older `develop` / `task/meltano_4.x` branches shadowed MeltanoLabs' own `develop` and are no longer used.
+To sync with a newer upstream:
+
+1. Fast-forward `main` from upstream (command above) and push it to `origin`.
+2. Create a story branch from `xflow_dev` and run `git merge --no-ff origin/main` on it.
+3. Resolve conflicts keeping the xflow enhancements listed below, and regenerate the lockfile with `uv lock` rather than merging `uv.lock` by hand.
+4. Open a PR into `xflow_dev` and merge it with a **merge commit**. A squash or rebase merge would drop the merge base, and the next sync would hit the same conflicts again.
+
+The older `develop` / `task/meltano_4.x` branches shadowed MeltanoLabs' own `develop` and are no longer used.
 
 **xflow enhancements layered on top of upstream** (code in `authenticator.py` / `client.py` / `repository_streams.py`, plus test-side additions under `tests/`):
 
