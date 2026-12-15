@@ -587,14 +587,21 @@ class GitHubTokenAuthenticator(APIAuthenticatorBase):
             org,
         )
 
-    def get_next_auth_token(self) -> None:
-        current_token = self.active_token.token if self.active_token else ""
+    def _candidate_token_managers(self) -> list[TokenManager]:
+        """Return the token managers usable for the current organization.
 
-        # Build a list of candidate tokens for the current organization.
-        # If the current org has a configured token pool, stay within that pool.
-        # Installation tokens are org-scoped, so falling through to another org's
-        # token can turn legitimate private-repo calls into misleading 404s.
-        candidates = []
+        If the current org has a configured token pool (app keys from
+        `org_auth_app_keys` or personal tokens from `org_auth_tokens`), only that
+        pool is returned. Installation tokens and fine-grained personal tokens
+        are org-scoped, so falling through to another org's token can turn
+        legitimate private-repo calls into misleading 404s. Otherwise the
+        org-agnostic pool comes first, then other orgs' pools. Each pool is
+        shuffled, but pools keep their priority order.
+
+        Returns:
+            Token managers in priority order.
+        """
+        candidates: list[TokenManager] = []
         has_current_org_tokens = (
             self.current_organization
             and self.current_organization in self.token_managers
@@ -621,7 +628,13 @@ class GitHubTokenAuthenticator(APIAuthenticatorBase):
                     shuffle(other_org_tokens)
                     candidates.extend(other_org_tokens)
 
-        # Try to find a token with remaining capacity
+        return candidates
+
+    def get_next_auth_token(self) -> None:
+        current_token = self.active_token.token if self.active_token else ""
+        candidates = self._candidate_token_managers()
+
+        # Try to find another token with remaining capacity
         for token_manager in candidates:
             if (
                 token_manager.has_calls_remaining()
@@ -631,36 +644,40 @@ class GitHubTokenAuthenticator(APIAuthenticatorBase):
                 logger.info("Switching to fresh auth token")
                 return
 
-        # No usable tokens — find the token with the earliest rate_limit_reset
-        all_token_managers = [
-            tm for tokens in self.token_managers.values() for tm in tokens
-        ]
-        # Pair each manager with its reset time so the earliest one can be picked
-        # without losing the `is not None` narrowing on `rate_limit_reset`.
+        # xflow: every candidate is exhausted. Rather than stop the run, wait for
+        # the earliest reset among the candidates (never another pool's, which
+        # the selection below would not be allowed to use), then select again
+        # in the same priority order.
         pending_resets = [
-            (tm.rate_limit_reset, tm)
-            for tm in all_token_managers
-            if tm.rate_limit_reset is not None
+            tm.rate_limit_reset for tm in candidates if tm.rate_limit_reset is not None
         ]
-
-        if pending_resets:
-            reset_at, next_tm = min(pending_resets, key=lambda pair: pair[0])
-            now = datetime.now(tz=UTC)
-            wait_seconds = max(0, int((reset_at - now).total_seconds()) + 5)
-            logger.warning(
-                f"All GitHub tokens have reached their rate limit. "
-                f"Waiting {wait_seconds} seconds for token credits to reset."
+        if not pending_resets:
+            raise RuntimeError(
+                "All GitHub tokens have hit their rate limit and no reset time "
+                "could be determined."
             )
 
-            time.sleep(wait_seconds)
+        reset_at = min(pending_resets)
+        wait_seconds = max(
+            0, int((reset_at - datetime.now(tz=UTC)).total_seconds()) + 5
+        )
+        logger.warning(
+            "All GitHub tokens have reached their rate limit. "
+            "Waiting %d seconds for token credits to reset at %s.",
+            wait_seconds,
+            reset_at.isoformat(),
+        )
+        time.sleep(wait_seconds)
 
-            # After waiting, set that token as the active one
-            self.active_token = next_tm
-            return
+        for token_manager in candidates:
+            if token_manager.has_calls_remaining():
+                self.active_token = token_manager
+                logger.info("Switching to auth token %s", token_manager.masked_token)
+                return
 
         raise RuntimeError(
-            "All GitHub tokens have hit their rate limit and no reset time "
-            "could be determined."
+            "All GitHub tokens have hit their rate limit, even after waiting "
+            "for the earliest reset."
         )
 
     def update_rate_limit(
