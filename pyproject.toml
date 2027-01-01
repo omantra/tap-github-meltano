@@ -76,7 +76,7 @@ dev = [
 ]
 lint = [
     # Keep in step with the ruff-pre-commit rev in .pre-commit-config.yaml.
-    "ruff==0.17.6",
+    "ruff==0.17.8",
 ]
 test = [
     "pytest~=9.2",
@@ -84,7 +84,7 @@ test = [
 ]
 type = [
     { include-group = "test" },
-    "mypy>=2.4,<2.5",
+    "mypy>=2.4,<2.6",
     "ty>=1.4",
     "types-beautifulsoup4~=4.12",
     "types-python-dateutil~=2.9",
